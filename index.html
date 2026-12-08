@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>WebUSB SDR 测试台</title>
+  <style>
+    :root {
+      font: 16px/1.55 system-ui, "Microsoft YaHei", sans-serif;
+      color: #eef3f7; background: #10151b;
+      --surface: #191f27; --line: #303b48; --muted: #a9b8c8;
+      --mint: #68e4c9; --blue: #91aaff; --error: #ffb7a4;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main { width: min(1080px, calc(100% - 40px)); margin: 52px auto; }
+    header { margin-bottom: 25px; }
+    h1, h2, p, dl, dd, figure { margin: 0; }
+    h1 { font-size: clamp(1.85rem, 5vw, 3rem); letter-spacing: -.05em; }
+    h2 { font-size: 1rem; }
+    header p, .muted, dt { color: var(--muted); }
+    .panel { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); padding: 19px; }
+    .controls { display: flex; gap: 12px; flex-wrap: wrap; align-items: end; }
+    label { display: grid; gap: 5px; color: var(--muted); font-size: .875rem; }
+    input, button { font: inherit; border-radius: 7px; min-height: 43px; }
+    input { width: 155px; color: inherit; background: #10151b; border: 1px solid var(--line); padding: 0 10px; }
+    button { background: var(--mint); color: #062521; border: 1px solid transparent; padding: 0 16px; font-weight: 700; cursor: pointer; }
+    button:disabled { opacity: .55; cursor: default; }
+    :focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
+    #status { margin-top: 12px; color: var(--muted); }
+    #status[data-kind="success"] { color: var(--mint); }
+    #status[data-kind="error"] { color: var(--error); }
+    .workspace { margin-top: 14px; display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); gap: 14px; }
+    .heading { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 12px; }
+    .legend { color: var(--mint); font-size: .8rem; }
+    .plot { display: grid; position: relative; align-items: center; overflow: hidden; border: 1px solid var(--line); border-radius: 8px;
+      background: repeating-linear-gradient(0deg, #202d39 0 1px, transparent 1px 25%),
+        repeating-linear-gradient(90deg, #202d39 0 1px, transparent 1px 10%), #10171e; }
+    canvas { display: block; width: 100%; height: 220px; }
+    figcaption { margin-top: 4px; font-size: .8rem; color: var(--muted); }
+    #empty { position: absolute; width: 100%; text-align: center; color: var(--muted); font-size: .9rem; }
+    dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 15px; }
+    dt { font-size: .8rem; }
+    dd { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+    .bytes { margin-top: 16px; }
+    #hex, #log { font-family: ui-monospace, Consolas, monospace; }
+    #hex { display: block; margin-top: 6px; overflow-wrap: anywhere; color: var(--muted); font-size: .82rem; }
+    #log { padding: 0; margin: 0; list-style: none; font-size: .8rem; max-height: 420px; overflow: auto; }
+    #log li { padding: 8px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+    #log time { color: var(--muted); padding-right: 8px; }
+    details { margin-top: 15px; color: var(--muted); font-size: .88rem; }
+    summary { cursor: pointer; }
+    details p { margin-top: 8px; }
+    @media (max-width: 720px) { main { margin: 24px auto; } .workspace { grid-template-columns: 1fr; } }
+  </style>
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>WebUSB SDR 测试台</h1>
+      <p>RTL-SDR · HackRF One · Airspy R2 / Mini</p>
+    </header>
+
+    <section class="panel" aria-label="采样设置">
+      <form id="capture-form" class="controls">
+        <label>调谐频率（MHz） <input id="frequency" type="number" min="1" max="6000" step="0.000001" value="100" required></label>
+        <button id="capture" type="submit" disabled>选择设备并采样</button>
+      </form>
+      <p id="status" role="status">正在检查浏览器的 WebUSB 支持…</p>
+    </section>
+
+    <div class="workspace">
+      <section class="panel" aria-labelledby="wave-title">
+        <div class="heading"><h2 id="wave-title">样本波形</h2><span id="legend" class="legend"></span></div>
+        <figure>
+          <div class="plot">
+            <canvas id="waveform" aria-label="采样波形" role="img"></canvas>
+            <span id="empty">等待读取 USB 样本</span>
+          </div>
+          <figcaption id="axis"></figcaption>
+        </figure>
+        <dl>
+          <div><dt>USB 设备</dt><dd id="device">—</dd></div>
+          <div><dt>USB ID</dt><dd id="usb-id">—</dd></div>
+          <div><dt>调谐频率</dt><dd id="tuned">—</dd></div>
+          <div><dt>标称采样率</dt><dd id="sample-rate">—</dd></div>
+          <div><dt>数据格式</dt><dd id="format">—</dd></div>
+          <div><dt>读取结果</dt><dd id="received">—</dd></div>
+        </dl>
+        <div class="bytes"><h2>前 32 个字节（十六进制）</h2><code id="hex">—</code></div>
+      </section>
+      <section class="panel" aria-labelledby="log-title">
+        <div class="heading"><h2 id="log-title">诊断日志</h2></div>
+        <ol id="log" role="log" aria-labelledby="log-title"></ol>
+      </section>
+    </div>
+
+    <details>
+      <summary>设备找不到，或打开设备失败？</summary>
+      <p>在桌面 Chrome 或 Edge 中，用 localhost 或 HTTPS 打开页面。关闭正在使用设备的 SDR 软件和其他测试标签页，重新插拔设备再试。</p>
+      <p>Windows 上检查设备的 WinUSB 驱动。RTL-SDR 通常使用 Interface 0。此页识别 RTL2832U 的 0BDA:2832、0BDA:2838，HackRF One 的 1D50:6089，以及 Airspy R2 / Mini 的 1D50:60A1。RTL-SDR 驱动加载需要访问 jsDelivr。</p>
+    </details>
+  </main>
+</body>
+</html>
